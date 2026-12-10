@@ -1,17 +1,14 @@
-# Nicholas Fortenberry — Portfolio
+# Nicholas Fortenberry’s portfolio
 
-Personal portfolio built with HTML and CSS. Hosted on GitHub Pages.
+A small HTML and CSS site for my benefits experience, coursework, and software projects.
 
-## Local preview
+## Try the projects
 
-Run `python3 -m http.server 8000` in this folder and open http://localhost:8000.
+- **Case Data Check:** Open `case-data-check.html` for the fictional sample, local CSV checker, and downloadable issue report. Files stay in the browser. Use sample or anonymized data.
+- **JavaFX Calculator:** The ZIP includes the source, Maven setup, and limits of the calculator.
 
-## Update
+## Preview locally
 
-Edit `index.html` and `style.css`, preview locally, then commit to `main`. GitHub Pages publishes the root folder.
+Run `python3 -m http.server 8000` in this directory, then open `http://localhost:8000`.
 
-## Project source
-
-The JavaFX calculator download includes source, setup instructions, and known limitations.
-
-Created with AI assistance; professional background is based on my resume.
+This site was built with AI assistance. The experience section is based on my résumé.
