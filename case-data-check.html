@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Case Data Check | Nicholas Fortenberry</title><link rel="stylesheet" href="style.css">
 <style>
 .demo{max-width:960px;margin:0 auto;padding:32px 22px 70px;color:#142c3d}.demo h1{font-size:clamp(2.15rem,7vw,4.25rem);line-height:1.05;margin:.25em 0}.demo a{color:#205571}.demo p{max-width:66ch;line-height:1.6}.demo .eyebrow{margin-top:34px}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px;margin:22px 0}.actions button{border:1px solid #142c3d;border-radius:8px;padding:12px 18px;color:#fff;background:#142c3d;font:inherit;font-weight:650;cursor:pointer}.actions button:focus-visible,.demo a:focus-visible,.scroll:focus-visible{outline:3px solid #205571;outline-offset:3px}.outcome{font-weight:700}.scroll{overflow:auto;border:1px solid #c7d5dc;border-radius:12px;background:#fff}.demo table{border-collapse:collapse;min-width:580px;width:100%;text-align:left}.demo th,.demo td{padding:12px;border-bottom:1px solid #dce5e9}.demo th{background:#eef4f6}.demo tr:last-child td{border-bottom:0}.demo caption{text-align:left;padding:10px 12px;font-weight:700}
-</style></head><body><main class="demo" id="main"><a href="./index.html#work">Back to projects</a><p class="eyebrow">INTERACTIVE DEMO · SYNTHETIC DATA</p><h1>Case Data Check</h1><p>Before someone acts on a follow-up list, catch records that need a second look. This demo checks eight fictional service cases for missing fields, repeated case IDs, and dates that don’t exist.</p><div class="actions"><button id="run" type="button">Check sample records</button><p class="outcome" id="result" role="status">Ready to check eight records.</p></div><div class="scroll" tabindex="0" role="region" aria-label="Sample case records"><table><caption>Sample follow-up list</caption><thead><tr><th scope="col">Row</th><th scope="col">Case ID</th><th scope="col">Follow-up date</th><th scope="col">Status</th><th scope="col">Check result</th></tr></thead><tbody id="sample"></tbody></table></div><p>Runs entirely in this browser with a fixed sample. It doesn’t take uploads, use employer or customer data, or modify the sample. When an ID repeats, the later row is flagged for review.</p><noscript><p>Turn on JavaScript to run the check.</p></noscript></main><script>
+.csv-panel{margin:36px 0 20px;padding-top:24px;border-top:1px solid #c7d5dc}.csv-panel h2{margin:0}.csv-actions{align-items:flex-end}.csv-actions label{display:block;font-weight:650;margin-bottom:5px}.csv-actions input{width:min(100%,19rem);font:inherit;color:inherit}.csv-actions input:focus-visible{outline:3px solid #205571;outline-offset:3px}.actions button:disabled{opacity:.55;cursor:default}.demo td{overflow-wrap:anywhere;white-space:pre-wrap}.demo [hidden]{display:none!important}
+</style></head><body><main class="demo" id="main"><a href="./index.html#work">Back to projects</a><p class="eyebrow">INTERACTIVE DEMO · LOCAL CSV CHECK</p><h1>Case Data Check</h1><p>Before someone acts on a follow-up list, catch records that need a second look. Try eight fictional service cases or choose your own CSV to check for missing fields, repeated case IDs, and dates that don’t exist.</p><div class="actions"><button id="run" type="button">Check sample records</button><p class="outcome" id="result" role="status">Ready to check eight records.</p></div><div class="scroll" tabindex="0" role="region" aria-label="Sample case records"><table><caption>Sample follow-up list</caption><thead><tr><th scope="col">Row</th><th scope="col">Case ID</th><th scope="col">Follow-up date</th><th scope="col">Status</th><th scope="col">Check result</th></tr></thead><tbody id="sample"></tbody></table></div><section class="csv-panel" aria-labelledby="csv-heading"><h2 id="csv-heading">Check your own CSV</h2><p id="csv-help">Choose a UTF-8 CSV with the headers <code>case_id, follow_up_date, status</code> in any order. Use YYYY-MM-DD dates and keep files under 1 MB (up to 2,000 records). Files are processed in this browser, never sent to a server. Use fictional or anonymized data.</p><div class="actions csv-actions"><div><label for="csv-file">Choose a CSV file</label><input type="file" id="csv-file" accept=".csv,text/csv" aria-describedby="csv-help"></div><button type="button" id="csv-template">Download sample CSV</button><button type="button" id="csv-download" disabled>Download issue report</button></div><p class="outcome" id="csv-status" role="status" aria-atomic="true">No file selected.</p><p id="csv-preview-note" hidden></p><div class="scroll" id="csv-preview" tabindex="0" role="region" aria-label="CSV check results" hidden><table><caption>CSV check results</caption><thead><tr><th scope="col">Starting line</th><th scope="col">Case ID</th><th scope="col">Follow-up date</th><th scope="col">Status</th><th scope="col">Check result</th></tr></thead><tbody id="csv-records"></tbody></table></div></section><p>When an ID repeats, the later record is flagged for review. The issue report includes every flagged record.</p><noscript><p>Turn on JavaScript to run the check.</p></noscript></main><script>
 'use strict';
 const records=[
  ['CASE-101','2026-03-02','Complete'],['CASE-102','2026-03-03','Needs follow-up'],
@@ -30,8 +31,8 @@ function check(rows){
 }
 
 const byId=id=>document.getElementById(id);
-function draw(rows){
-  const tbody=byId('sample');
+function draw(rows,target='sample'){
+  const tbody=byId(target);
   tbody.replaceChildren();
   for(const row of rows){
     const tr=document.createElement('tr');
@@ -44,5 +45,125 @@ draw(records.map(([id,date,status],i)=>({id,date,status,row:i+1,issues:null})));
 byId('run').addEventListener('click',()=>{
   const rows=check(records), failed=rows.filter(row=>row.issues.length);
   draw(rows); byId('result').textContent=(rows.length-failed.length)+' passed · '+failed.length+' flagged';
+});
+
+const csvHeaders=['case_id','follow_up_date','status'];
+const maxBytes=1_000_000, maxRecords=2000, previewLimit=50;
+
+function parseCsv(source){
+  const input=source.replace(/^\uFEFF/,'');
+  const rows=[];
+  let cells=[], value='', state='start', line=1, rowLine=1;
+  function addCell(){
+    cells.push(value); value=''; state='start';
+    if(cells.length>csvHeaders.length)throw new Error('Line '+rowLine+': expected exactly three columns.');
+  }
+  function addRow(){
+    addCell();
+    if(cells.length>1||cells[0].trim()){
+      rows.push({cells,line:rowLine});
+      if(rows.length>maxRecords+1)throw new Error('Choose a CSV with no more than 2,000 records.');
+    }
+    cells=[];
+  }
+  for(let i=0;i<input.length;i++){
+    const c=input[i];
+    const newline=c==='\r'||c==='\n';
+    if(state==='quoted'){
+      if(c==='"'){
+        if(input[i+1]==='"'){value+='"';i++;}
+        else state='closed';
+      }else{
+        value+=c;
+        if(newline){
+          if(c==='\r'&&input[i+1]==='\n')value+=input[++i];
+          line++;
+        }
+      }
+    }else if(c===',')addCell();
+    else if(newline){
+      addRow();
+      if(c==='\r'&&input[i+1]==='\n')i++;
+      rowLine=++line;
+    }else if(c==='"'&&state==='start')state='quoted';
+    else if(c==='"'||state==='closed')throw new Error('Line '+line+': unexpected character around a quoted field.');
+    else{value+=c;state='plain';}
+  }
+  if(state==='quoted')throw new Error('Line '+rowLine+': quoted field was not closed.');
+  if(cells.length||value||state==='closed')addRow();
+  return rows;
+}
+
+function inspectCsv(source){
+  const parsed=parseCsv(source);
+  if(!parsed.length)throw new Error('The CSV is empty. Download the sample to see the expected format.');
+  const header=parsed.shift().cells.map(value=>value.trim().toLowerCase());
+  const positions=csvHeaders.map(name=>header.indexOf(name));
+  if(header.length!==csvHeaders.length||positions.includes(-1)){
+    throw new Error('The first row must have exactly these headers: case_id, follow_up_date, status.');
+  }
+  if(!parsed.length)throw new Error('The CSV has headers but no records.');
+  for(const row of parsed)if(row.cells.length!==header.length){
+    throw new Error('Line '+row.line+': expected three columns. Use empty cells for missing values.');
+  }
+  return check(parsed.map(row=>positions.map(index=>row.cells[index])))
+    .map((record,i)=>({...record,row:parsed[i].line}));
+}
+
+function csvCell(value){
+  const text=String(value);
+  const safe=/^[\s\u200B-\u200D\u2060]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(text)?"'"+text:text;
+  return '"'+safe.replace(/"/g,'""')+'"';
+}
+function csvText(rows){
+  return rows.map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+}
+function issueReport(issues){
+  return csvText([['starting_line',...csvHeaders,'issues'],
+    ...issues.map(row=>[row.row,row.id,row.date,row.status,row.issues.join('; ')])]);
+}
+function downloadCsv(filename,data){
+  const url=URL.createObjectURL(new Blob(['\uFEFF',data],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download=filename;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+let issues=[], fileRequest=0;
+const csvFile=byId('csv-file'), csvStatus=byId('csv-status'), reportButton=byId('csv-download');
+byId('csv-template').addEventListener('click',()=>downloadCsv('sample-cases.csv',csvText([csvHeaders,...records])));
+reportButton.addEventListener('click',()=>{
+  if(issues.length)downloadCsv('case-issues.csv',issueReport(issues));
+});
+csvFile.addEventListener('change',async()=>{
+  const file=csvFile.files[0], current=++fileRequest;
+  issues=[];reportButton.disabled=true;
+  byId('csv-preview').hidden=true;
+  byId('csv-preview-note').hidden=true;
+  byId('csv-records').replaceChildren();
+  if(!file){csvStatus.textContent='No file selected.';return;}
+  if(file.size>maxBytes){csvStatus.textContent='Choose a CSV that is 1 MB or smaller.';return;}
+  csvStatus.textContent='Reading CSV…';
+  let source;
+  try{source=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());}
+  catch{
+    if(current===fileRequest)csvStatus.textContent='Could not read this file. Save it as a UTF-8 CSV and try again.';
+    return;
+  }
+  if(current!==fileRequest)return;
+  try{
+    const result=inspectCsv(source);
+    issues=result.filter(row=>row.issues.length);
+    const passing=result.filter(row=>!row.issues.length);
+    draw([...issues,...passing].slice(0,previewLimit),'csv-records');
+    byId('csv-preview').hidden=false;
+    const note=byId('csv-preview-note');
+    note.hidden=result.length<=previewLimit;
+    note.textContent='Showing the first 50 results, with flagged records first.';
+    reportButton.disabled=!issues.length;
+    csvStatus.textContent=passing.length+' passed · '+issues.length+' flagged'
+      +(issues.length?'':' · No issue report needed.');
+  }catch(error){csvStatus.textContent=error.message;}
 });
 </script></body></html>
